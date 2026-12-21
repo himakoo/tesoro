@@ -5,18 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tesoro — Personal Finance</title>
 <meta name="description" content="Tesoro is a local-first personal finance workspace for Cashew CSV exports. Your data stays in this browser.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23C6FF3D'/%3E%3Ctext x='32' y='47' font-family='Helvetica,Arial,sans-serif' font-size='42' font-weight='700' text-anchor='middle' fill='%230A0A0A'%3E%E2%82%B9%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23C6FF3D' d='M12 4h40v8h8v40h-8v8H12v-8H4V12h8z'/%3E%3Cpath fill='%2309090B' d='M16 18h32v8H36v22h-8V26H16z'/%3E%3C/svg%3E">
 <meta name="color-scheme" content="dark">
-<link rel="stylesheet" href="assets/app.css?v=5">
+<link rel="stylesheet" href="assets/app.css?v=6">
 </head>
 <body class="booting" data-view="now">
 
+<svg class="svg-defs" aria-hidden="true" focusable="false">
+  <defs>
+    <g id="tesoro-seal">
+      <path fill-rule="evenodd" d="M8 0H28V4H32V8H36V28H32V32H28V36H8V32H4V28H0V8H4V4H8Z M8 8H28V12H20V28H16V12H8Z"/>
+    </g>
+    <g id="tesoro-wordmark">
+      <path d="M0 0h3v3h-3zM4 0h3v3h-3zM8 0h3v3h-3zM12 0h3v3h-3zM16 0h3v3h-3zM8 4h3v3h-3zM8 8h3v3h-3zM8 12h3v3h-3zM8 16h3v3h-3zM8 20h3v3h-3zM8 24h3v3h-3zM27 0h3v3h-3zM31 0h3v3h-3zM35 0h3v3h-3zM39 0h3v3h-3zM43 0h3v3h-3zM27 4h3v3h-3zM27 8h3v3h-3zM27 12h3v3h-3zM31 12h3v3h-3zM35 12h3v3h-3zM39 12h3v3h-3zM27 16h3v3h-3zM27 20h3v3h-3zM27 24h3v3h-3zM31 24h3v3h-3zM35 24h3v3h-3zM39 24h3v3h-3zM43 24h3v3h-3zM58 0h3v3h-3zM62 0h3v3h-3zM66 0h3v3h-3zM70 0h3v3h-3zM54 4h3v3h-3zM54 8h3v3h-3zM58 12h3v3h-3zM62 12h3v3h-3zM66 12h3v3h-3zM70 16h3v3h-3zM70 20h3v3h-3zM54 24h3v3h-3zM58 24h3v3h-3zM62 24h3v3h-3zM66 24h3v3h-3zM85 0h3v3h-3zM89 0h3v3h-3zM93 0h3v3h-3zM81 4h3v3h-3zM97 4h3v3h-3zM81 8h3v3h-3zM97 8h3v3h-3zM81 12h3v3h-3zM97 12h3v3h-3zM81 16h3v3h-3zM97 16h3v3h-3zM81 20h3v3h-3zM97 20h3v3h-3zM85 24h3v3h-3zM89 24h3v3h-3zM93 24h3v3h-3zM108 0h3v3h-3zM112 0h3v3h-3zM116 0h3v3h-3zM120 0h3v3h-3zM108 4h3v3h-3zM124 4h3v3h-3zM108 8h3v3h-3zM124 8h3v3h-3zM108 12h3v3h-3zM112 12h3v3h-3zM116 12h3v3h-3zM120 12h3v3h-3zM108 16h3v3h-3zM116 16h3v3h-3zM108 20h3v3h-3zM120 20h3v3h-3zM108 24h3v3h-3zM124 24h3v3h-3zM139 0h3v3h-3zM143 0h3v3h-3zM147 0h3v3h-3zM135 4h3v3h-3zM151 4h3v3h-3zM135 8h3v3h-3zM151 8h3v3h-3zM135 12h3v3h-3zM151 12h3v3h-3zM135 16h3v3h-3zM151 16h3v3h-3zM135 20h3v3h-3zM151 20h3v3h-3zM139 24h3v3h-3zM143 24h3v3h-3zM147 24h3v3h-3z"/>
+    </g>
+  </defs>
+</svg>
+
 <header class="topbar">
   <div class="brand">
-    <span class="brand-mark">₹</span>
-    <div>
-      <div class="brand-name">TESORO</div>
-      <div class="brand-sub">Personal finance · v2</div>
+    <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true" focusable="false"><use href="#tesoro-seal"/></svg>
+    <div class="brand-copy">
+      <svg class="brand-word" viewBox="0 0 165 27" role="img" aria-label="Tesoro"><use href="#tesoro-wordmark"/><rect class="px-accent" x="162" y="24" width="3" height="3"/></svg>
     </div>
   </div>
   <div class="top-spacer"></div>
@@ -47,7 +57,11 @@
   <section class="boot" id="boot" hidden>
     <div class="boot-grid">
       <div class="boot-copy">
-        <div class="kicker">TESORO <span class="dot"></span> LOCAL-FIRST MONEY <span class="dot"></span> NO ACCOUNT</div>
+        <div class="boot-lockup">
+          <svg class="boot-seal" viewBox="0 0 36 36" aria-hidden="true" focusable="false"><use href="#tesoro-seal"/></svg>
+          <svg class="boot-word" viewBox="0 0 165 27" role="img" aria-label="Tesoro"><use href="#tesoro-wordmark"/><rect class="px-accent" x="162" y="24" width="3" height="3"/></svg>
+        </div>
+        <div class="kicker">LOCAL-FIRST MONEY <span class="dot"></span> NO ACCOUNT</div>
         <h1><span>Drop your</span><br><span class="accent">Cashew CSV.</span></h1>
         <p>Six views of your money: what is safe to spend now, where the balance is heading, what a decision changes, whether the books reconcile, what you own, and the month in full.</p>
         <div class="boot-points">
@@ -446,8 +460,8 @@
 <input type="file" id="filePickJson" accept=".json,application/json" hidden>
 <input type="file" id="filePickLedger" accept=".csv,text/csv" hidden>
 
-<script src="assets/core.js?v=5"></script>
-<script src="assets/charts.js?v=5"></script>
-<script src="assets/app.js?v=5"></script>
+<script src="assets/core.js?v=6"></script>
+<script src="assets/charts.js?v=6"></script>
+<script src="assets/app.js?v=6"></script>
 </body>
 </html>

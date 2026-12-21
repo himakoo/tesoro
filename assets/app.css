@@ -159,16 +159,22 @@ a { color: inherit; text-decoration: none; }
   background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
-.brand { display: flex; align-items: center; gap: 11px; margin-right: 8px; }
+.svg-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.brand { display: flex; align-items: center; gap: 12px; margin-right: 8px; }
+.brand-copy { display: flex; align-items: center; min-width: 0; }
 .brand-mark {
-  width: 32px; height: 32px; border-radius: 10px;
-  background: var(--pos); color: #0A0A0A;
-  display: grid; place-items: center;
-  font-family: var(--hero); font-weight: 700; font-size: 19px; line-height: 1;
-  padding-bottom: 1px;
+  width: 36px; height: 36px; flex: none; display: block;
+  color: var(--pos); fill: currentColor;
+  shape-rendering: crispEdges;
 }
-.brand-name { font-family: var(--hero); font-weight: 700; font-size: 20px; letter-spacing: -0.02em; }
-.brand-sub { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: var(--faint); text-transform: uppercase; margin-top: 4px; white-space: nowrap; }
+.brand-word {
+  width: auto; height: 27px; display: block;
+  color: var(--ink); fill: currentColor;
+  shape-rendering: crispEdges;
+}
+.px-accent { fill: var(--pos); }
+[data-theme="noir"] .px-accent { fill: var(--neg); }
+[data-theme="noir"] .brand-mark { color: var(--neg); }
 .top-spacer { flex: 1; }
 
 .monthnav {
@@ -219,7 +225,6 @@ a { color: inherit; text-decoration: none; }
 .btn-lime:hover { filter: brightness(1.08); }
 .btn-lime:active { transform: scale(.96); }
 [data-theme="noir"] .btn-lime { background: #FF3B30; color: #fff; }
-[data-theme="noir"] .brand-mark { background: #FF3B30; color: #fff; }
 
 .btn-ghost {
   height: 38px; padding: 0 14px; border-radius: 10px;
@@ -547,7 +552,6 @@ body.booting .topbar { border-bottom-color: transparent; }
 }
 @media (max-width: 900px) {
   .topbar { padding: 0 16px; gap: 10px; }
-  .brand-sub { display: none; }
   .subnav { padding: 8px 16px; top: 66px; }
   .wrap { padding: 0 16px 90px; }
   .c3, .c4, .c5, .c6, .c7, .c8, .c9 { grid-column: span 12; }
@@ -563,7 +567,6 @@ body.booting .topbar { border-bottom-color: transparent; }
   .monthnav .mlabel { min-width: 96px; font-size: 14px; }
 }
 @media (max-width: 560px) {
-  .brand-name { display: none; }
   .hero-num { font-size: 76px; }
   .barrow { grid-template-columns: 10px minmax(0, 1fr) 56px 52px; gap: 8px; }
   .stmt-row .v { font-size: 22px; }
@@ -798,6 +801,10 @@ button.flag:hover { border-color: var(--line-2); background: var(--panel-2); }
 /* ---------- boot / public opening ---------- */
 .boot { min-height: calc(100vh - 66px); display: flex; align-items: center; padding: 46px 0 92px; text-align: left; }
 .boot-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 64px; align-items: center; width: 100%; }
+.boot-lockup { display: flex; align-items: center; gap: 18px; margin-bottom: 22px; }
+.boot-seal { width: 72px; height: 72px; flex: none; display: block; color: var(--pos); fill: currentColor; shape-rendering: crispEdges; }
+.boot-word { width: auto; height: 54px; display: block; color: var(--ink); fill: currentColor; shape-rendering: crispEdges; }
+[data-theme="noir"] .boot-seal { color: var(--neg); }
 .boot h1 { font-family: var(--hero); font-weight: 700; font-size: clamp(64px, 8.2vw, 126px); line-height: 0.86; letter-spacing: -0.065em; margin: 22px 0 24px -6px; }
 .boot h1 .accent { color: var(--pos); }
 .boot p { color: var(--muted); font-weight: 700; font-size: 15.5px; line-height: 1.55; max-width: 570px; margin: 0; }
@@ -848,6 +855,9 @@ button.flag:hover { border-color: var(--line-2); background: var(--panel-2); }
 }
 @media (max-width: 860px) {
   .viewnav { padding: 8px 16px; top: 66px; }
+  .boot-lockup { gap: 14px; }
+  .boot-seal { width: 54px; height: 54px; }
+  .boot-word { height: 42px; }
   .now-hero { padding-top: 22px; }
   .now-num { font-size: 96px; }
   .view-head { padding-top: 26px; }
@@ -872,6 +882,10 @@ button.flag:hover { border-color: var(--line-2); background: var(--panel-2); }
 }
 @media (max-width: 640px) {
   .topbar .top-bal { display: none !important; }
+  .brand-copy { display: none; }
+  .boot-lockup { gap: 12px; margin-bottom: 16px; }
+  .boot-seal { width: 44px; height: 44px; }
+  .boot-word { height: 33px; }
   .flag-strip { grid-template-columns: 1fr; }
   .now-num { font-size: 76px; }
   .view-head h1 { font-size: 36px; }
