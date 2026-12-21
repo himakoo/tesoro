@@ -377,7 +377,7 @@
     const pts = d.series.filter((s) => s.hasData);
     if (pts.length < 2) return '';
     let maxV = 0, minV = 0;
-    pts.forEach((p) => { maxV = Math.max(maxV, p.kept, p.parked, p.owed); minV = Math.min(minV, p.kept); });
+    pts.forEach((p) => { maxV = Math.max(maxV, p.kept, p.parked, p.invested || 0, p.owed); minV = Math.min(minV, p.kept); });
     maxV = maxV * 1.08 || 1;
     const span = (maxV - minV) || 1, raw = span / 4;
     const mag = Math.pow(10, Math.floor(Math.log10(raw)));
@@ -401,8 +401,10 @@
     b += '<defs><linearGradient id="kg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--pos)" stop-opacity=".26"/><stop offset="1" stop-color="var(--pos)" stop-opacity="0"/></linearGradient></defs>';
     b += '<path d="' + lineD + ' L ' + X(pts.length - 1) + ' ' + Y(Math.max(0, minV)) + ' L ' + X(0) + ' ' + Y(Math.max(0, minV)) + ' Z" style="fill:url(#kg)"/>';
     b += '<path d="' + lineD + '" style="fill:none;stroke:var(--pos);stroke-width:3;stroke-linejoin:round"/>';
+    // invested
+    b += '<path d="M ' + pts.map((p, i) => X(i) + ' ' + Y(p.invested || 0)).join(' L ') + '" style="fill:none;stroke:var(--c-investments);stroke-width:2.8;stroke-linejoin:round"/>';
     // parked
-    b += '<path d="M ' + pts.map((p, i) => X(i) + ' ' + Y(p.parked)).join(' L ') + '" style="fill:none;stroke:var(--ink);stroke-width:2.2"/>';
+    b += '<path d="M ' + pts.map((p, i) => X(i) + ' ' + Y(p.parked)).join(' L ') + '" style="fill:none;stroke:var(--ink);stroke-width:1.8;stroke-dasharray:2 4;stroke-linejoin:round"/>';
     // owed
     b += '<path d="M ' + pts.map((p, i) => X(i) + ' ' + Y(p.owed)).join(' L ') + '" style="fill:none;stroke:var(--c-owed);stroke-width:2;stroke-dasharray:5 4"/>';
     // end labels
@@ -420,6 +422,145 @@
     const d = 'M ' + pts.map((p) => p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' L ');
     const last = pts[pts.length - 1];
     return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" style="display:block;overflow:visible"><path d="' + d + '" style="fill:none;stroke:' + color + ';stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round"/><circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="3" style="fill:' + color + '"/></svg>';
+  };
+
+  /* ---------- 11 · Projection / scenario balance line ---------- */
+  C.projection = function (w, d) {
+    const H = d.height || 336, pad = { l: 58, r: 20, t: 24, b: 32 };
+    const iw = w - pad.l - pad.r, ih = H - pad.t - pad.b;
+    const series = (d.series || []).filter((s) => s.values && s.values.length);
+    if (!series.length) return '';
+    const n = Math.max.apply(null, series.map((s) => s.values.length));
+    let minV = Infinity, maxV = -Infinity;
+    series.forEach((s) => s.values.forEach((v) => { if (v < minV) minV = v; if (v > maxV) maxV = v; }));
+    if (d.buffer != null) { minV = Math.min(minV, d.buffer); maxV = Math.max(maxV, d.buffer); }
+    if (minV === maxV) { maxV += 1; minV -= 1; }
+    const span = maxV - minV, rawS = span / 4;
+    const magS = Math.pow(10, Math.floor(Math.log10(rawS || 1)));
+    const normS = rawS / magS;
+    const stepS = ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => normS <= s + 1e-9) || 10) * magS;
+    minV = Math.floor((minV + span * 0.02) / stepS) * stepS;
+    maxV = Math.ceil((maxV - span * 0.02) / stepS) * stepS;
+    if (maxV === minV) maxV = minV + stepS * 4;
+    const ticks = Math.max(2, Math.round((maxV - minV) / stepS));
+    const X = (i) => pad.l + (i / Math.max(1, n - 1)) * iw;
+    const Y = (v) => pad.t + ih - ((v - minV) / (maxV - minV)) * ih;
+    let b = grid(w, pad, ih, maxV, minV, ticks, (v) => T.inrC(v));
+
+    // x labels: month starts
+    const labels = d.labels || [];
+    const seen = {};
+    for (let i = 0; i < labels.length; i++) {
+      const lab = String(labels[i]);
+      const mo = lab.slice(0, 7), isLast = i === labels.length - 1;
+      if (lab.slice(8, 10) === '01' || i === 0 || isLast) {
+        if (seen[mo]) continue;
+        seen[mo] = true;
+        const x = X(i);
+        const anchor = i === 0 ? 'start' : (isLast ? 'end' : 'middle');
+        b += txt(x, H - 9, T.MON[+mo.slice(5, 7) - 1] + ' ’' + mo.slice(2, 4), { size: 10, anchor, fill: 'var(--faint)' });
+      }
+    }
+
+    // zero line
+    if (minV < 0 && maxV > 0) b += line(pad.l, Y(0), w - pad.r, Y(0), { c: 'var(--line-2)', w: 1.2 });
+
+    // buffer
+    if (d.buffer != null) {
+      b += line(pad.l, Y(d.buffer), w - pad.r, Y(d.buffer), { c: 'var(--ch3)', w: 1.4, dash: '4 5' });
+      b += txt(w - pad.r, Y(d.buffer) - 7, 'BUFFER ' + T.inrC(d.buffer), { size: 10, anchor: 'end', fill: 'var(--ch3)', ls: .6 });
+    }
+
+    series.forEach((s, si) => {
+      const pts = s.values.map((v, i) => ({ x: X(i), y: Y(v), v, i }));
+      const lineD = 'M ' + pts.map((p) => p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' L ');
+      if (s.fill) {
+        const areaD = lineD + ' L ' + pts[pts.length - 1].x.toFixed(1) + ' ' + Y(minV).toFixed(1) + ' L ' + pts[0].x.toFixed(1) + ' ' + Y(minV).toFixed(1) + ' Z';
+        b += '<path d="' + areaD + '" style="fill:' + s.color + ';fill-opacity:.08"/>';
+      }
+      b += '<path d="' + lineD + '" style="fill:none;stroke:' + s.color + ';stroke-width:' + (s.width || 3) + ';stroke-linejoin:round;stroke-linecap:round' + (s.dash ? ';stroke-dasharray:' + s.dash : '') + '"/>';
+      // low point marker + label for the primary series
+      if (s.markLow) {
+        let low = pts[0];
+        for (const p of pts) if (p.v < low.v) low = p;
+        b += '<circle cx="' + low.x.toFixed(1) + '" cy="' + low.y.toFixed(1) + '" r="4.5" style="fill:var(--bg);stroke:' + s.color + ';stroke-width:2.5"/>';
+        const lx = low.x > w - 150 ? low.x - 10 : low.x + 10;
+        const anchor = low.x > w - 150 ? 'end' : 'start';
+        b += txt(lx, Math.min(H - 42, low.y + 18), 'low ' + T.inrC(low.v) + ' · ' + String(labels[low.i] || '').slice(8, 10) + ' ' + T.MON[+String(labels[low.i] || '2026-01').slice(5, 7) - 1], { size: 10, anchor, fill: s.color, weight: 700 });
+      }
+      // end label
+      const lastP = pts[pts.length - 1];
+      if (s.endLabel) {
+        const endText = s.endLabel + ' ' + T.inrC(lastP.v);
+        const above = lastP.y > pad.t + 26;
+        b += txt(lastP.x, above ? lastP.y - 12 : lastP.y + 20, endText, { size: 11, anchor: 'end', fill: s.color, hero: true, weight: 700 });
+      }
+    });
+    return svg(w, H, b);
+  };
+
+  /* ---------- 12 · Bridge (invested → marked value) ---------- */
+  C.bridge = function (w, d) {
+    const H = d.height || 196, pad = { l: 104, r: 110, t: 24, b: 22 };
+    const iw = w - pad.l - pad.r;
+    const rows = [
+      { label: d.startLabel || 'Invested', value: d.start, color: 'var(--muted)' },
+      { label: d.endLabel || 'Marked value', value: d.end, color: d.end >= d.start ? 'var(--pos)' : 'var(--neg)' }
+    ];
+    const max = Math.max(d.start, d.end, 1) * 1.04;
+    let b = '';
+    rows.forEach((r, i) => {
+      const y = pad.t + i * 68, bh = 26;
+      b += txt(pad.l - 12, y + bh / 2 + 4, r.label, { size: 11, anchor: 'end', fill: 'var(--muted)', ls: .2 });
+      b += rect(pad.l, y, iw, bh, { fill: 'var(--panel-2)', r: 5 });
+      b += rect(pad.l, y, Math.max(2, iw * (Math.max(0, r.value) / max)), bh, { fill: r.color, r: 5, title: r.label + ' · ' + T.inr(r.value) });
+      b += txt(w - pad.r + 4, y + bh / 2 + 4, T.inrC(r.value), { size: 12, fill: 'var(--ink)', anchor: 'start', hero: true, weight: 700 });
+    });
+    const diff = d.end - d.start, pct = d.start ? diff / d.start : 0;
+    const col = diff >= 0 ? 'var(--pos)' : 'var(--neg)';
+    const midY = pad.t + 68 + 54;
+    b += line(pad.l, midY, w - pad.r, midY, { c: 'var(--line)', w: 1 });
+    b += txt(pad.l, midY + 24, diff >= 0 ? 'Unrealised gain' : 'Unrealised loss', { size: 10, fill: 'var(--faint)', ls: .8 });
+    b += txt(pad.l, midY + 44, (diff >= 0 ? '+' : '−') + T.inr(Math.abs(diff)) + '  ·  ' + (diff >= 0 ? '+' : '−') + Math.abs(pct * 100).toFixed(1) + '%', { size: 17, fill: col, hero: true, weight: 700 });
+    if (d.note) b += txt(w - pad.r, midY + 24, d.note, { size: 10, anchor: 'end', fill: 'var(--faint)' });
+    return svg(w, H, b);
+  };
+
+  /* ---------- 13 · Signed monthly bars (net contributions) ---------- */
+  C.barsSigned = function (w, d) {
+    const H = d.height || 220, pad = { l: 48, r: 12, t: 26, b: 30 };
+    const iw = w - pad.l - pad.r, ih = H - pad.t - pad.b;
+    const vals = d.values || [], n = vals.length; if (!n) return '';
+    let maxV = Math.max.apply(null, vals.concat([0])), minV = Math.min.apply(null, vals.concat([0]));
+    if (maxV === minV) maxV = minV + 1;
+    const rawS = (maxV - minV) / 4, magS = Math.pow(10, Math.floor(Math.log10(rawS || 1))), normS = rawS / magS;
+    const stepS = ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => normS <= s + 1e-9) || 10) * magS;
+    maxV = Math.ceil(maxV / stepS) * stepS; minV = Math.floor(minV / stepS) * stepS;
+    if (maxV === minV) maxV = minV + stepS * 4;
+    const ticks = Math.max(2, Math.round((maxV - minV) / stepS));
+    const Y = (v) => pad.t + ih - ((v - minV) / (maxV - minV)) * ih;
+    let b = '';
+    for (let i = 0; i <= ticks; i++) {
+      const v = minV + ((maxV - minV) * i) / ticks, y = Y(v);
+      b += line(pad.l, y, w - pad.r, y, { c: Math.abs(v) < 1e-6 ? 'var(--line-2)' : 'var(--line)', w: 1 });
+      b += txt(pad.l - 8, y + 3.5, T.inrC(v), { size: 10, anchor: 'end', fill: 'var(--faint)' });
+    }
+    const bw = iw / n, y0 = Y(0);
+    const every = Math.max(1, Math.ceil(n / 12));
+    vals.forEach((v, i) => {
+      const xc = pad.l + bw * i + bw / 2, ww = Math.max(4, bw * 0.62);
+      const hi = d.highlight && d.highlight.indexOf(i) >= 0;
+      const col = v >= 0 ? (d.posColor || 'var(--pos)') : (d.negColor || 'var(--neg)');
+      const yv = Y(v), yT = Math.min(y0, yv), yB = Math.max(y0, yv);
+      b += rect(xc - ww / 2, yT, ww, Math.max(1.5, yB - yT), { fill: col, op: hi ? 1 : 0.8, r: 3, title: (d.tips ? d.tips[i] : d.labels[i] + ' · ' + T.inr(v)) });
+      if ((hi || i === n - 1) && Math.abs(v) > 0.005) {
+        const above = v >= 0;
+        b += txt(xc, above ? yT - 7 : yB + 15, (v >= 0 ? '+' : '−') + T.inr(Math.abs(v)).replace('−', ''), { size: 10, anchor: 'middle', fill: col, hero: true, weight: 700 });
+      }
+      const show = (i % every === 0) || i === n - 1;
+      if (show) b += txt(xc, H - 9, d.labels[i], { size: 10, anchor: 'middle', fill: hi ? 'var(--ink)' : 'var(--faint)' });
+    });
+    return svg(w, H, b);
   };
 
   C.utils = { txt, svg, line, rect, grid };

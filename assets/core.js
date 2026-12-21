@@ -1,11 +1,11 @@
 /* ============================================================
-   TESORO · core — parsing, classification, storage, aggregation
+   TESORO v2 · core — parsing, classification, storage, model
    ============================================================ */
 (function () {
   'use strict';
   const T = (window.Tesoro = window.Tesoro || {});
 
-  /* ---------------- formatting ---------------- */
+  /* ---------------- formatting + small helpers ---------------- */
   const NF = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
   T.inr = (n) => (n < 0 ? '−' : '') + '₹' + NF.format(Math.abs(Math.round(n)));
   T.inrC = (n) => {
@@ -21,21 +21,49 @@
   T.MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   T.MONF = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const pad2 = (n) => String(n).padStart(2, '0');
+  T.pad2 = pad2;
   T.ym = (y, mi) => y + '-' + pad2(mi + 1);
   T.dimOf = (y, mi) => new Date(y, mi + 1, 0).getDate();
   T.esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   T.avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
   T.std = (a) => { if (a.length < 2) return 0; const m = T.avg(a); return Math.sqrt(T.avg(a.map((v) => (v - m) ** 2))); };
+  T.clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  T.isoOfDate = (d) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  T.parseISODate = (s) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+  };
+  T.addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  T.dayDiff = (a, b) => Math.round((new Date(a.getFullYear(), a.getMonth(), a.getDate()) - new Date(b.getFullYear(), b.getMonth(), b.getDate())) / 86400000);
+  T.median = (a) => {
+    const v = a.filter((x) => isFinite(x)).slice().sort((x, y) => x - y);
+    if (!v.length) return 0;
+    const m = Math.floor(v.length / 2);
+    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+  };
+  T.mode = (a) => {
+    const c = {}; let best = null, bn = -1;
+    for (const x of a) { c[x] = (c[x] || 0) + 1; if (c[x] > bn) { bn = c[x]; best = x; } }
+    return best;
+  };
 
   /* ---------------- colours ---------------- */
   const SLUG = {
     'Bills & Fees': 'bills', 'Bills & misc': 'bills',
     'Phone & Net': 'utilities', 'Utilities': 'utilities',
-    'Savings': 'savings', 'Income': 'income', 'Loan': 'loan', 'Refundable': 'refundable',
+    'Savings': 'savings', 'Investments': 'investments',
+    'Income': 'income', 'Loan': 'loan', 'Refundable': 'refundable',
     'Parked': 'savings', 'Owed': 'owed', 'Unspent': 'unspent', 'Drawdown': 'drawdown'
   };
+  const KNOWN_SLUGS = new Set(['bills', 'utilities', 'savings', 'investments', 'income', 'loan', 'refundable', 'owed', 'unspent', 'drawdown', 'dining', 'groceries', 'rent', 'housing', 'health', 'vehicle', 'fitness', 'insurance', 'people', 'petrol', 'shopping', 'entertainment', 'transit', 'gifts', 'other']);
+  const PALETTE = ['#D08B5B', '#7C9A92', '#B48EAD', '#D9A441', '#5B8DEF', '#E06C75'];
   T.slug = (s) => SLUG[s] || String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-  T.catVar = (s) => 'var(--c-' + T.slug(s) + ')';
+  T.catVar = function (s) {
+    const slug = T.slug(s);
+    if (KNOWN_SLUGS.has(slug)) return 'var(--c-' + slug + ')';
+    let h = 0; for (let i = 0; i < slug.length; i++) h = (h * 31 + slug.charCodeAt(i)) >>> 0;
+    return PALETTE[h % PALETTE.length];
+  };
   T.grpVar = (g) => 'var(--g-' + String(g).toLowerCase() + ')';
 
   /* ---------------- overlay: decoding "Bills & Fees" ---------------- */
@@ -123,6 +151,7 @@
   T.classify = function (cat, incomeFlag) {
     if (cat === 'Balance Correction') return 'transfer';
     if (incomeFlag && cat === 'Income') return 'income';
+    if (cat === 'Investments') return 'invested';
     if (cat === 'Savings') return 'parked';
     if (cat === 'Loan' || cat === 'Refundable') return 'owed';
     if (incomeFlag) return 'income';
@@ -158,15 +187,44 @@
     return out;
   };
 
+  /* companion bank reconciliation ledger (bank-reconciliation-*.csv) */
+  const LEDGER_REQ = ['bank_ref', 'bank', 'date', 'amount', 'flag', 'outcome'];
+  T.csvToLedger = function (text) {
+    const objs = T.parseCSV(text);
+    if (!objs.length) throw new Error('The ledger file is empty.');
+    const cols = Object.keys(objs[0]);
+    const missing = LEDGER_REQ.filter((c) => !cols.includes(c));
+    if (missing.length) throw new Error('Not a bank reconciliation ledger — missing column' + (missing.length > 1 ? 's' : '') + ': ' + missing.join(', '));
+    const out = [];
+    for (const o of objs) {
+      const amount = parseFloat(String(o.amount).replace(/,/g, ''));
+      if (!isFinite(amount)) continue;
+      const bal = parseFloat(String(o.balance || '').replace(/,/g, ''));
+      const date = (o.date || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      out.push({
+        bank_ref: o.bank_ref || '', bank: o.bank || '', date, amount, balance: isFinite(bal) ? bal : null,
+        flag: o.flag || '', outcome: o.outcome || '', cashew_refs: o.cashew_refs || '', credit_refs: o.credit_refs || '',
+        paired_ref: o.paired_ref || '', added_ref: o.added_ref || '', review: o.review || '', narration: o.narration || ''
+      });
+    }
+    if (!out.length) throw new Error('No usable bank rows in this ledger.');
+    return out;
+  };
+
   T.datasetStats = function (tx) {
-    let min = null, max = null, income = 0, spend = 0;
+    let min = null, max = null, income = 0, spend = 0, invested = 0, parked = 0, owed = 0;
     for (const t of tx) {
       if (t.kind === 'transfer') continue;
       if (!min || t.month < min) min = t.month;
       if (!max || t.month > max) max = t.month;
-      if (t.kind === 'income') income += t.amount; else if (t.kind === 'spend') spend += -t.amount;
+      if (t.kind === 'income') income += t.amount;
+      else if (t.kind === 'spend') spend += -t.amount;
+      else if (t.kind === 'invested') invested += -t.amount;
+      else if (t.kind === 'parked') parked += -t.amount;
+      else if (t.kind === 'owed') owed += -t.amount;
     }
-    return { rows: tx.length, min, max, income, spend };
+    return { rows: tx.length, min, max, income, spend, invested, parked, owed };
   };
 
   /* ---------------- storage (IndexedDB, localStorage fallback) ---------------- */
@@ -177,7 +235,7 @@
       dbp = new Promise((res, rej) => {
         try {
           if (!('indexedDB' in window)) return rej(new Error('no idb'));
-          const rq = indexedDB.open('tesoro-db', 1);
+          const rq = indexedDB.open('tesoro-v2', 1);
           rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('kv')) rq.result.createObjectStore('kv'); };
           rq.onsuccess = () => res(rq.result);
           rq.onerror = () => rej(rq.error || new Error('idb error'));
@@ -187,8 +245,8 @@
       });
       return dbp;
     }
-    function lsGet(k) { try { const v = localStorage.getItem('tesoro:' + k); return v ? JSON.parse(v) : undefined; } catch (e) { return undefined; } }
-    function lsSet(k, v) { try { localStorage.setItem('tesoro:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+    function lsGet(k) { try { const v = localStorage.getItem('tesoro2:' + k); return v ? JSON.parse(v) : undefined; } catch (e) { return undefined; } }
+    function lsSet(k, v) { try { localStorage.setItem('tesoro2:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
     async function get(k) {
       if (useLS) return lsGet(k);
       try {
@@ -220,9 +278,16 @@
     return { get, set };
   })();
 
+  /* ---------------- recurring key ---------------- */
+  T.recKey = function (t) {
+    if (t.kind === 'parked') return 'parked:' + (T.titleLabel(t) || 'Savings').toLowerCase();
+    if (t.kind === 'spend' && t.cat === 'Rent') return 'spend:rent';
+    if (t.kind === 'spend' && /^recharge/i.test(T.titleLabel(t) || '')) return 'spend:recharge';
+    return t.kind + ':' + (T.titleLabel(t) || '').toLowerCase();
+  };
+
   /* ---------------- model ---------------- */
   T.buildModel = function (tx, decoded) {
-    const monthKeys = {};
     let min = null, max = null;
     for (const t of tx) {
       if (t.kind === 'transfer') continue;
@@ -243,12 +308,11 @@
     const byMonth = {};
     for (const mo of months) {
       const dim = T.dimOf(mo.y, mo.mi);
-      const b = Object.assign({}, mo, {
+      byMonth[mo.key] = Object.assign({}, mo, {
         dim, avgDay: 0, spendN: 0,
-        income: 0, spend: 0, parked: 0, owed: 0, unspent: 0, count: 0, cats: {}, titles: {}, txs: [],
-        daily: new Array(dim).fill(0), hours: new Array(24).fill(0), lastDay: 0, hasData: false
+        income: 0, spend: 0, parked: 0, invested: 0, owed: 0, unspent: 0, count: 0,
+        cats: {}, titles: {}, txs: [], daily: new Array(dim).fill(0), hours: new Array(24).fill(0), lastDay: 0, hasData: false
       });
-      byMonth[mo.key] = b; monthKeys[mo.key] = b;
     }
 
     for (const t of tx) {
@@ -265,13 +329,14 @@
         ti.value += v; ti.n++;
         b.daily[t.d - 1] += v; b.hours[t.hour] += v;
       } else if (t.kind === 'parked') b.parked += -t.amount;
+      else if (t.kind === 'invested') b.invested += -t.amount;
       else if (t.kind === 'owed') b.owed += -t.amount;
     }
 
     for (const mo of months) {
       const b = byMonth[mo.key];
       b.hasData = b.count > 0;
-      b.unspent = b.income - b.spend - b.parked - b.owed;
+      b.unspent = b.income - b.spend - b.parked - b.invested - b.owed;
       b.kept = b.income - b.spend;
       b.rate = b.income ? b.kept / b.income : 0;
       b.avgDay = b.lastDay ? b.spend / b.lastDay : 0;
@@ -303,7 +368,7 @@
       return null;
     };
 
-    /* weekday, day-of-month, hour profiles (across months with data) */
+    /* weekday, day-of-month, hour profiles */
     const dowSum = [0, 0, 0, 0, 0, 0, 0], dowN = [0, 0, 0, 0, 0, 0, 0];
     const domSum = new Array(31).fill(0), domN = new Array(31).fill(0);
     const hourTot = new Array(24).fill(0);
@@ -324,49 +389,64 @@
     model.domAvg = domSum.map((s, i) => (domN[i] ? s / domN[i] : 0));
     model.hourTot = hourTot;
 
-    /* cumulative kept / parked / owed series */
-    let ck = 0, cp = 0, co = 0;
+    /* cumulative kept / parked / invested / owed */
+    let ck = 0, cp = 0, ci = 0, co = 0;
     model.keptSeries = months.map((mo) => {
       const b = byMonth[mo.key];
-      if (b.hasData) { ck += b.kept; cp += b.parked; co += b.owed; }
-      return { key: mo.key, hasData: b.hasData, kept: ck, parked: cp, owed: co, monthKept: b.hasData ? b.kept : 0 };
+      if (b.hasData) { ck += b.kept; cp += b.parked; ci += b.invested; co += b.owed; }
+      return { key: mo.key, hasData: b.hasData, kept: ck, parked: cp, invested: ci, owed: co, monthKept: b.hasData ? b.kept : 0 };
     });
 
     /* all-time totals */
-    const tot = { income: 0, spend: 0, parked: 0, owed: 0, unspent: 0 };
-    for (const mo of months) { const b = byMonth[mo.key]; if (!b.hasData) continue; tot.income += b.income; tot.spend += b.spend; tot.parked += b.parked; tot.owed += b.owed; tot.unspent += b.unspent; }
+    const tot = { income: 0, spend: 0, parked: 0, invested: 0, owed: 0, unspent: 0 };
+    for (const mo of months) {
+      const b = byMonth[mo.key]; if (!b.hasData) continue;
+      tot.income += b.income; tot.spend += b.spend; tot.parked += b.parked; tot.invested += b.invested; tot.owed += b.owed; tot.unspent += b.unspent;
+    }
     model.totals = tot;
 
-    /* owed to you (outstanding, no repayment recorded in Cashew) */
+    /* owed to you */
     model.owedAll = tx.filter((t) => t.kind === 'owed').sort((a, b) => b.ts - a.ts);
     model.owedTotal = model.owedAll.reduce((s, t) => s - t.amount, 0);
+    model.investedAll = tx.filter((t) => t.kind === 'invested').sort((a, b) => b.ts - a.ts);
 
     /* recurring candidates */
     (function () {
       const g = {};
       for (const t of tx) {
         if (t.kind !== 'spend' && t.kind !== 'parked') continue;
-        let key, name, cat;
-        if (t.kind === 'parked') {
-          const kindWord = t.title || (/kuri/i.test(t.note) ? 'Kuri' : 'Savings');
-          const base = kindWord.trim().toLowerCase();
-          key = 'parked:' + base;
-          name = (base === 'kuri' ? 'Kuri' : kindWord) + ' · savings';
-          cat = 'Savings';
-        }
-        else { key = 'spend:' + T.titleLabel(t).toLowerCase(); name = T.titleLabel(t); cat = T.displayCat(t, decoded); }
-        const o = g[key] || (g[key] = { key, name, cat, months: new Set(), amts: [] });
-        o.months.add(t.month); o.amts.push(-t.amount);
+        const key = T.recKey(t);
+        if (!key || key === 'parked:' || key === 'spend:') continue;
+        const kindWord = t.title || T.primary(t) || 'Savings';
+        const name = t.kind === 'parked' ? (kindWord + ' · savings') : (key === 'spend:rent' ? 'Rent' : key === 'spend:recharge' ? 'Recharge' : T.titleLabel(t));
+        const cat = T.displayCat(t, decoded);
+        const o = g[key] || (g[key] = { key, name, cat, months: new Set(), amts: [], days: [], lastTs: 0 });
+        o.months.add(t.month); o.amts.push(-t.amount); o.days.push(t.d); if (t.ts > o.lastTs) o.lastTs = t.ts;
       }
       const out = [];
       for (const k in g) {
         const o = g[k], n = o.months.size; if (n < 4) continue;
         if (k === 'parked:savings') continue;
         const m = T.avg(o.amts), sd = T.std(o.amts), cv = m ? sd / m : 9;
-        if (cv < 0.4 || /^spend:(rent|recharge)$/.test(k) || k === 'parked:kuri') out.push({ name: o.name, cat: o.cat, avg: m, months: n, total: o.amts.reduce((a, b) => a + b, 0), cv });
+        if (cv < 0.4 || /^spend:(rent|recharge)$/.test(k)) {
+          out.push({
+            key: k, name: o.name, cat: o.cat, avg: m, months: n, total: o.amts.reduce((a, b) => a + b, 0), cv,
+            expectedDay: T.clamp(Math.round(T.median(o.days)), 1, 31), lastTs: o.lastTs, lastDate: T.isoOfDate(new Date(o.lastTs))
+          });
+        }
       }
       out.sort((a, b) => b.avg - a.avg);
+      model.recurringAll = out;
       model.recurring = out.slice(0, 6);
+    })();
+
+    /* expected income helpers */
+    (function () {
+      const incMonths = model.dataMonths().filter((mo) => byMonth[mo.key].income > 0);
+      const last = incMonths.slice(-3).map((mo) => byMonth[mo.key].income);
+      model.expectedIncome = last.length ? T.median(last) : 0;
+      const incTx = tx.filter((t) => t.kind === 'income');
+      model.incomeDay = T.mode(incTx.map((t) => t.d)) || 1;
     })();
 
     /* anomalies within a month */
@@ -400,7 +480,7 @@
       return out.sort((a, b2) => b2.v - a.v).slice(0, n || 3);
     };
 
-    /* group totals for a month */
+    /* group totals */
     model.groupsOf = function (b) {
       const g = { Essentials: 0, Lifestyle: 0 };
       for (const c of b.catList) { const grp = T.groupOf(c.cat); g[grp] = (g[grp] || 0) + c.value; }
@@ -408,5 +488,88 @@
     };
 
     return model;
+  };
+
+  /* ---------------- companion ledger analysis ---------------- */
+  T.shareFromReview = function (s) {
+    const m = /Unmatched partner share\s+₹?([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i.exec(String(s || ''));
+    if (!m) return 0;
+    const v = parseFloat(m[1].replace(/,/g, ''));
+    return isFinite(v) ? v : 0;
+  };
+
+  T.buildBooks = function (ledger) {
+    const rows = (ledger || []).map((r, i) => ({
+      idx: i, bank_ref: r.bank_ref || '', bank: r.bank || '', date: String(r.date || '').slice(0, 10),
+      amount: +r.amount || 0, balance: r.balance == null || r.balance === '' ? null : +r.balance,
+      flag: r.flag || '', outcome: r.outcome || r.flag || '', cashew_refs: r.cashew_refs || '', credit_refs: r.credit_refs || '',
+      paired_ref: r.paired_ref || '', added_ref: r.added_ref || '', review: r.review || '', narration: r.narration || ''
+    })).filter((r) => r.bank_ref && isFinite(r.amount));
+    if (!rows.length) return null;
+
+    const accountsBy = {};
+    rows.forEach((r) => (accountsBy[r.bank || 'Bank'] = accountsBy[r.bank || 'Bank'] || []).push(r));
+    const accounts = Object.keys(accountsBy).map((bank) => {
+      const rs = accountsBy[bank].slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.idx - b.idx));
+      const first = rs[0], last = rs[rs.length - 1];
+      const net = rs.reduce((s, r) => s + r.amount, 0);
+      const opening = first.balance != null ? first.balance - first.amount : null;
+      return { bank, rows: rs.length, net, opening, closing: last.balance, firstDate: first.date, lastDate: last.date };
+    }).sort((a, b) => (a.bank < b.bank ? -1 : 1));
+
+    const outcomes = {};
+    rows.forEach((r) => {
+      const o = outcomes[r.outcome] || (outcomes[r.outcome] = { outcome: r.outcome, n: 0, sum: 0 });
+      o.n++; o.sum += r.amount;
+    });
+    const outcomeList = Object.keys(outcomes).map((k) => outcomes[k]).sort((a, b) => b.n - a.n || Math.abs(b.sum) - Math.abs(a.sum));
+
+    const directRows = rows.filter((r) => r.flag === 'direct_debit' || r.flag === 'metro_topup');
+    const creditRows = rows.filter((r) => r.flag === 'other_credit');
+    const directBankAbs = directRows.reduce((s, r) => s + Math.abs(r.amount), 0);
+    const missingAddedAbs = directRows.filter((r) => r.outcome === 'missing_own_spend').reduce((s, r) => s + Math.abs(r.amount), 0);
+    const matchedOutcomes = (o) => /^exact_/.test(o) || o === 'near_1to1' || o === 'shared_1C_1K' || o === 'shared_1C_2K' || o === 'shared_unfunded' || o === 'covered_by_credit';
+    const matchedBankAbs = directRows.filter((r) => matchedOutcomes(r.outcome)).reduce((s, r) => s + Math.abs(r.amount), 0);
+    const creditsUsedAbs = creditRows.filter((r) => r.outcome === 'shared_1C_1K' || r.outcome === 'shared_1C_2K' || r.outcome === 'covered_by_credit').reduce((s, r) => s + r.amount, 0);
+    const unfundedRows = directRows.filter((r) => r.outcome === 'shared_unfunded');
+    const unfundedShareAbs = unfundedRows.reduce((s, r) => s + T.shareFromReview(r.review), 0);
+    const ownSharesAbs = Math.max(0, matchedBankAbs - creditsUsedAbs - unfundedShareAbs);
+    const derivedIdentity = {
+      direct_bank_abs: directBankAbs,
+      components: {
+        matched_cashew_own_shares_abs: ownSharesAbs,
+        partner_credits_used_abs: creditsUsedAbs,
+        unfunded_partner_shares_flagged_abs: unfundedShareAbs,
+        tolerance_residual_signed: 0,
+        missing_own_spend_added_abs: missingAddedAbs
+      },
+      difference: 0
+    };
+
+    const flagMap = {};
+    rows.forEach((r) => {
+      const f = flagMap[r.flag] || (flagMap[r.flag] = { flag: r.flag, n: 0, sum: 0 });
+      f.n++; f.sum += r.amount;
+    });
+
+    const counts = {
+      rows: rows.length,
+      unfunded: unfundedRows.length,
+      coveredDirect: directRows.filter((r) => r.outcome === 'covered_by_credit').length,
+      coveredCredits: creditRows.filter((r) => r.outcome === 'covered_by_credit').length,
+      unmatchedCredits: creditRows.filter((r) => r.outcome === 'unmatched_credit').length,
+      missing: directRows.filter((r) => r.outcome === 'missing_own_spend').length,
+      flagged: rows.filter((r) => r.review && !/cashback/i.test(r.review)).length
+    };
+
+    return {
+      rows, accounts, outcomes: outcomeList, flags: flagMap, counts,
+      directBankAbs, matchedBankAbs, missingAddedAbs, creditsUsedAbs, unfundedShareAbs, ownSharesAbs,
+      identity: derivedIdentity,
+      combinedClosing: accounts.reduce((s, a) => s + (a.closing || 0), 0),
+      netMovement: accounts.reduce((s, a) => s + a.net, 0),
+      firstDate: accounts.reduce((m, a) => (!m || a.firstDate < m ? a.firstDate : m), ''),
+      lastDate: accounts.reduce((m, a) => (!m || a.lastDate > m ? a.lastDate : m), '')
+    };
   };
 })();

@@ -3,27 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tesoro — Personal Ledger</title>
+<title>Tesoro — Personal Finance</title>
+<meta name="description" content="Tesoro is a local-first personal finance workspace for Cashew CSV exports. Your data stays in this browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23C6FF3D'/%3E%3Ctext x='32' y='47' font-family='Helvetica,Arial,sans-serif' font-size='42' font-weight='700' text-anchor='middle' fill='%230A0A0A'%3E%E2%82%B9%3C/text%3E%3C/svg%3E">
 <meta name="color-scheme" content="dark">
-<link rel="stylesheet" href="assets/app.css?v=4">
+<link rel="stylesheet" href="assets/app.css?v=5">
 </head>
-<body>
+<body class="booting" data-view="now">
 
 <header class="topbar">
   <div class="brand">
     <span class="brand-mark">₹</span>
     <div>
       <div class="brand-name">TESORO</div>
-      <div class="brand-sub">Personal ledger</div>
+      <div class="brand-sub">Personal finance · v2</div>
     </div>
   </div>
   <div class="top-spacer"></div>
-  <div class="monthnav" aria-label="Month">
+  <div class="monthnav" id="monthNavWrap" hidden aria-label="Month">
     <button id="prevMonth" title="Previous month  [">←</button>
     <div class="mlabel"><span id="mlabelMain">—</span><small id="mlabelSub">&nbsp;</small></div>
     <button id="nextMonth" title="Next month  ]">→</button>
   </div>
+  <button class="btn-ghost top-bal" id="openBalances" data-open-balances hidden>BALANCES</button>
   <div class="seg" id="themeSeg" role="group" aria-label="Theme">
     <button data-theme-btn="ink" aria-pressed="true">INK</button>
     <button data-theme-btn="noir" aria-pressed="false">NOIR</button>
@@ -31,202 +33,373 @@
   <button class="btn-lime" id="openData">DATA / IMPORT</button>
 </header>
 
-<nav class="subnav" id="subnav">
-  <a href="#ch0" data-nav="ch0" class="on"><i style="background:var(--ink)"></i><b>00</b>Statement</a>
-  <a href="#ch1" data-nav="ch1"><i style="background:var(--ch1)"></i><b>01</b>Flow</a>
-  <a href="#ch2" data-nav="ch2"><i style="background:var(--ch2)"></i><b>02</b>Where it went</a>
-  <a href="#ch3" data-nav="ch3"><i style="background:var(--ch3)"></i><b>03</b>Rhythm</a>
-  <a href="#ch4" data-nav="ch4"><i style="background:var(--ch4)"></i><b>04</b>Trend</a>
-  <a href="#ch5" data-nav="ch5"><i style="background:var(--ch5)"></i><b>05</b>Ledger</a>
+<nav class="viewnav" id="viewNav" aria-label="Views">
+  <button data-view-btn="now" class="on"><i style="background:var(--v-now)"></i>Now</button>
+  <button data-view-btn="horizon"><i style="background:var(--v-horizon)"></i>Horizon</button>
+  <button data-view-btn="lab"><i style="background:var(--v-lab)"></i>Lab</button>
+  <button data-view-btn="books"><i style="background:var(--v-books)"></i>Books</button>
+  <button data-view-btn="wealth"><i style="background:var(--v-wealth)"></i>Wealth</button>
+  <button data-view-btn="review"><i style="background:var(--v-review)"></i>Review</button>
 </nav>
 
 <main class="wrap">
 
   <section class="boot" id="boot" hidden>
-    <h2>Drop your Cashew CSV.</h2>
-    <p>Everything stays in this browser. No server, no account, no upload.</p>
-    <div class="drop" id="bootDrop">
-      <div class="dt">Choose a CSV</div>
-      <div class="ds">or drag it here · cashew-…csv</div>
+    <div class="boot-grid">
+      <div class="boot-copy">
+        <div class="kicker">TESORO <span class="dot"></span> LOCAL-FIRST MONEY <span class="dot"></span> NO ACCOUNT</div>
+        <h1><span>Drop your</span><br><span class="accent">Cashew CSV.</span></h1>
+        <p>Six views of your money: what is safe to spend now, where the balance is heading, what a decision changes, whether the books reconcile, what you own, and the month in full.</p>
+        <div class="boot-points">
+          <div><b>01</b><span>Parsed in this browser</span></div>
+          <div><b>02</b><span>Stored locally on this device</span></div>
+          <div><b>03</b><span>No upload · no tracking</span></div>
+        </div>
+      </div>
+      <div class="boot-drop-wrap">
+        <div class="drop drop-large" id="bootDrop">
+          <div class="drop-arrow">↓</div>
+          <div class="dt">Choose a CSV</div>
+          <div class="ds">or drag it here · cashew-…csv</div>
+          <div class="drop-foot">Nothing leaves this browser.</div>
+        </div>
+        <div class="boot-views"><span>NOW</span><span>HORIZON</span><span>LAB</span><span>BOOKS</span><span>WEALTH</span><span>REVIEW</span></div>
+        <div class="boot-note">A Cashew export is enough to start. Add manual balances and goals later, then drop a bank reconciliation ledger in Books if you have one.</div>
+      </div>
     </div>
   </section>
 
-  <div id="dash">
+  <div id="app" hidden>
 
-    <!-- ================= 00 · THE STATEMENT ================= -->
-    <section class="hero" id="ch0">
-      <div>
-        <div class="kicker" id="heroKicker"></div>
-        <div class="hero-num" id="heroNum">₹0</div>
-        <div class="hero-sub" id="heroSub"></div>
-        <div class="meter" id="heroMeter"></div>
-        <div class="meter-labels" id="heroMeterLabels"></div>
+    <!-- ================= NOW ================= -->
+    <section class="view" id="view-now" hidden>
+      <div class="now-hero">
+        <div class="now-main">
+          <div class="eyebrow" id="nowEyebrow"></div>
+          <div class="now-label">Safe to spend</div>
+          <div class="now-num" id="nowNum">—</div>
+          <div class="now-sub" id="nowSub"></div>
+          <div class="now-actions">
+            <button class="btn-ghost" data-open-balances>EDIT BANK BALANCE</button>
+            <button class="btn-ghost" data-goto="horizon">SEE HORIZON →</button>
+          </div>
+        </div>
+        <aside class="now-side" id="nowSide"></aside>
       </div>
-      <div class="stmt" id="stmtRows"></div>
+      <div class="use-wrap">
+        <div class="use-bar" id="nowBar"></div>
+        <div class="use-legend" id="nowBarLegend"></div>
+      </div>
+      <div class="grid now-grid">
+        <article class="card c8">
+          <div class="chead">
+            <div><h3>Spending against pace</h3><div class="sub" id="nowPaceSub"></div></div>
+            <div class="caps" id="nowPaceCaps"></div>
+          </div>
+          <div class="cbody" id="nowPace"></div>
+          <div class="legend" style="margin-top:12px">
+            <span><i class="line" style="background:var(--ink)"></i>Actual</span>
+            <span><i class="line" style="background:var(--line-2)"></i>Previous month</span>
+            <span><i class="line" style="background:var(--pos)"></i>Pace (dashed)</span>
+          </div>
+        </article>
+        <article class="card c4">
+          <div class="chead"><div><h3>This month</h3><div class="sub" id="nowMonthSub"></div></div></div>
+          <div class="cbody" id="nowMonth"></div>
+        </article>
+        <article class="card c5">
+          <div class="chead"><div><h3>Where it went</h3><div class="sub" id="nowCatsSub"></div></div></div>
+          <div class="cbody" id="nowCats"></div>
+        </article>
+        <article class="card c7">
+          <div class="chead">
+            <div><h3>Latest activity</h3><div class="sub">newest entries in the verified books</div></div>
+            <button class="btn-ghost btn-small" data-goto="review">OPEN LEDGER →</button>
+          </div>
+          <div class="cbody" id="nowRecent"></div>
+        </article>
+      </div>
     </section>
-    <div class="hero-strip">
-      <div class="strip-lab">SPEND<b>by month</b></div>
-      <div class="mstrip" id="heroStrip"></div>
-    </div>
 
-    <!-- ================= 01 · FLOW ================= -->
-    <div class="slab" id="ch1" style="--slab:var(--ch1);--slab-ink:var(--ch1-ink)"><span class="slab-no">01</span><span class="slab-name">Flow</span><span class="slab-desc">Every rupee, routed</span></div>
-    <div class="grid">
-      <article class="card c7">
-        <div class="chead">
-          <div><h3>Income, routed</h3><div class="sub" id="sankeySub"></div></div>
-          <div class="caps" id="sankeyCaps"></div>
-        </div>
-        <div class="cbody" id="sankey"></div>
-      </article>
-      <article class="card c5">
-        <div class="chead">
-          <div><h3>Income → unspent</h3><div class="sub">what each bucket took</div></div>
-          <div class="caps" id="wfCaps"></div>
-        </div>
-        <div class="cbody" id="waterfall"></div>
-      </article>
-    </div>
-
-    <!-- ================= 02 · WHERE IT WENT ================= -->
-    <div class="slab" id="ch2" style="--slab:var(--ch2);--slab-ink:var(--ch2-ink)"><span class="slab-no">02</span><span class="slab-name">Where it went</span><span class="slab-desc">Categories, decoded</span></div>
-    <div class="grid">
-      <article class="card c7">
-        <div class="chead">
-          <div><h3>Category movement</h3><div class="sub" id="catSub"></div></div>
-          <div class="caps" id="catCaps"></div>
-        </div>
-        <div class="cbody" id="catBars"></div>
-      </article>
-      <article class="card c5">
-        <div class="chead">
-          <div><h3>What you actually bought</h3><div class="sub">top line items · by title</div></div>
-        </div>
-        <div class="cbody" id="topItems"></div>
-      </article>
-      <article class="card c7">
-        <div class="chead">
-          <div><h3>Category → line item</h3><div class="sub">area = amount spent</div></div>
-          <div class="caps" id="treeCaps"></div>
-        </div>
-        <div class="cbody" id="treemap"></div>
-      </article>
-      <article class="card c5">
-        <div class="chead">
-          <div><h3>Bills &amp; Fees, decoded</h3><div class="sub" id="decodeSub"></div></div>
-          <div class="seg sm" id="decodeSeg" role="group" aria-label="Overlay">
-            <button data-dec="1">DECODED</button>
-            <button data-dec="0">RAW</button>
+    <!-- ================= HORIZON ================= -->
+    <section class="view" id="view-horizon" hidden>
+      <header class="view-head">
+        <div><div class="eyebrow">Horizon</div><h1>Where the balance is heading.</h1></div>
+        <div class="head-note" id="horizonHeadNote"></div>
+      </header>
+      <div class="stat-row" id="horizonStats"></div>
+      <div class="grid">
+        <article class="card c12">
+          <div class="chead">
+            <div><h3>Projected daily balance</h3><div class="sub" id="horizonSub"></div></div>
+            <div class="caps" id="horizonCaps"></div>
           </div>
-        </div>
-        <div class="cbody" id="decodeBars"></div>
-      </article>
-    </div>
-
-    <!-- ================= 03 · RHYTHM ================= -->
-    <div class="slab" id="ch3" style="--slab:var(--ch3);--slab-ink:var(--ch3-ink)"><span class="slab-no">03</span><span class="slab-name">Rhythm</span><span class="slab-desc">When you spend</span></div>
-    <div class="grid">
-      <article class="card c8">
-        <div class="chead">
-          <div><h3>Spend against your pace</h3><div class="sub" id="paceSub"></div></div>
-          <div class="caps" id="paceCtlWrap"></div>
-        </div>
-        <div class="cbody" id="paceChart"></div>
-        <div class="legend" style="margin-top:12px">
-          <span><i class="line" style="background:var(--ink)"></i>Actual</span>
-          <span><i class="line" style="background:var(--line-2)"></i>Previous month</span>
-          <span><i class="line" style="background:var(--ch3)"></i>Pace (dashed)</span>
-        </div>
-      </article>
-      <article class="card c4">
-        <div class="chead">
-          <div><h3>Daily intensity</h3><div class="sub" id="calSub"></div></div>
-        </div>
-        <div class="cbody" id="calendar"></div>
-      </article>
-      <article class="card c4">
-        <div class="chead"><div><h3>By weekday</h3><div class="sub">average spend per day · all months</div></div></div>
-        <div class="cbody" id="weekday"></div>
-      </article>
-      <article class="card c4">
-        <div class="chead"><div><h3>By day of month</h3><div class="sub">average spend · salary lands on the 1st</div></div></div>
-        <div class="cbody" id="domBars"></div>
-      </article>
-      <article class="card c4">
-        <div class="chead"><div><h3>By hour</h3><div class="sub">all-time spend · from transaction time</div></div></div>
-        <div class="cbody" id="hourBars"></div>
-      </article>
-    </div>
-
-    <!-- ================= 04 · TREND ================= -->
-    <div class="slab" id="ch4" style="--slab:var(--ch4);--slab-ink:var(--ch4-ink)"><span class="slab-no">04</span><span class="slab-name">Trend</span><span class="slab-desc">The long view</span></div>
-    <div class="grid">
-      <article class="card c8">
-        <div class="chead">
-          <div><h3>Month by month, stacked</h3><div class="sub" id="stackSub"></div></div>
-          <div class="legend" id="stackLegend"></div>
-        </div>
-        <div class="cbody" id="stacked"></div>
-      </article>
-      <article class="card c4">
-        <div class="chead">
-          <div><h3>Savings rate</h3><div class="sub">kept ÷ income · dashed = 3-month average</div></div>
-          <div class="caps" id="rateCaps"></div>
-        </div>
-        <div class="cbody" id="rateChart"></div>
-      </article>
-      <article class="card c7">
-        <div class="chead">
-          <div><h3>Kept, parked, owed</h3><div class="sub">cumulative since first month</div></div>
-          <div class="legend" id="keptLegend"></div>
-        </div>
-        <div class="cbody" id="keptChart"></div>
-      </article>
-      <article class="card c5">
-        <div class="chead"><div><h3>Category drift</h3><div class="sub">monthly spend · top categories, all time</div></div></div>
-        <div class="cbody"><div class="multi" id="multiples"></div></div>
-      </article>
-    </div>
-
-    <!-- ================= 05 · LEDGER & EXCEPTIONS ================= -->
-    <div class="slab" id="ch5" style="--slab:var(--ch5);--slab-ink:var(--ch5-ink)"><span class="slab-no">05</span><span class="slab-name">Ledger</span><span class="slab-desc">Notes, outliers, exceptions</span></div>
-    <div class="grid">
-      <article class="card c4">
-        <div class="chead">
-          <div><h3>Owed to you</h3><div class="sub">loans &amp; refundables · no repayment recorded</div></div>
-          <div class="caps" id="owedCaps"></div>
-        </div>
-        <div class="cbody" id="owedList"></div>
-      </article>
-      <article class="card c4">
-        <div class="chead"><div><h3>Out of character</h3><div class="sub" id="anomSub">z-score vs category history</div></div></div>
-        <div class="cbody" id="anomalies"></div>
-      </article>
-      <article class="card c4">
-        <div class="chead"><div><h3>On autopilot</h3><div class="sub">recurring, detected by title</div></div></div>
-        <div class="cbody" id="recurringList"></div>
-      </article>
-      <article class="card c12">
-        <div class="chead">
-          <div><h3>The ledger</h3><div class="sub" id="ledgerSub"></div></div>
-        </div>
-        <div class="ledger-bar">
-          <input class="search" id="ledgerSearch" type="search" placeholder="Search titles, notes, categories…  ( / )" autocomplete="off">
-          <div class="chips" id="ledgerChips">
-            <button class="chip on" data-kind="all">All</button>
-            <button class="chip" data-kind="spend">Spend</button>
-            <button class="chip" data-kind="income">Income</button>
-            <button class="chip" data-kind="parked">Saved</button>
-            <button class="chip" data-kind="owed">Owed</button>
+          <div class="cbody" id="horizonChart"></div>
+          <div class="legend" style="margin-top:10px">
+            <span><i class="line" style="background:var(--ink)"></i>Projected balance</span>
+            <span><i class="line" style="background:var(--ch3)"></i>Buffer</span>
           </div>
+        </article>
+        <article class="card c7">
+          <div class="chead"><div><h3>Assumptions</h3><div class="sub">what the line is built from</div></div><button class="btn-ghost btn-small" data-open-balances>EDIT BALANCES</button></div>
+          <div class="cbody" id="horizonAssumptions"></div>
+        </article>
+        <article class="card c5">
+          <div class="chead"><div><h3>Goals</h3><div class="sub">monthly set-asides pull the line down — and this up</div></div></div>
+          <div class="cbody" id="goalList"></div>
+          <form class="goal-form" id="goalForm" autocomplete="off">
+            <input class="input" id="goalName" type="text" placeholder="Goal name" maxlength="34" aria-label="Goal name">
+            <div class="goal-form-row">
+              <label><span>Target ₹</span><input class="input" id="goalTarget" type="number" min="1" step="1000" inputmode="numeric" placeholder="100000"></label>
+              <label><span>Saved ₹</span><input class="input" id="goalSaved" type="number" min="0" step="500" inputmode="numeric" placeholder="0"></label>
+              <label><span>Monthly ₹</span><input class="input" id="goalMonthly" type="number" min="0" step="500" inputmode="numeric" placeholder="5000"></label>
+              <button class="btn-lime btn-small" type="submit">ADD GOAL</button>
+            </div>
+          </form>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= LAB ================= -->
+    <section class="view" id="view-lab" hidden>
+      <header class="view-head">
+        <div><div class="eyebrow">Lab</div><h1>Try a decision before you make it.</h1></div>
+        <div class="head-note">Same starting balance. Same habits. One branch changed.</div>
+      </header>
+      <div class="grid">
+        <article class="card c4 lab-controls">
+          <div class="chead"><div><h3>Branch</h3><div class="sub">start from a preset or set your own</div></div><button class="btn-ghost btn-small" id="labReset">RESET</button></div>
+          <div class="preset-row" id="labPresets">
+            <button class="chip" data-preset="purchase">₹10k purchase</button>
+            <button class="chip" data-preset="less">Save ₹3k / mo</button>
+            <button class="chip" data-preset="more">Spend ₹3k / mo more</button>
+            <button class="chip" data-preset="cut">Income −₹5k / mo</button>
+            <button class="chip" data-preset="raise">Income +₹5k / mo</button>
+          </div>
+          <div class="field">
+            <label for="labOneOff">One-off purchase</label>
+            <div class="input-affix"><span>₹</span><input id="labOneOff" type="number" min="0" step="1000" inputmode="numeric"></div>
+          </div>
+          <div class="field">
+            <label for="labOneOffWhen">When</label>
+            <select class="input" id="labOneOffWhen"><option value="0">Today</option><option value="30">In 30 days</option><option value="60">In 60 days</option></select>
+          </div>
+          <div class="field">
+            <label for="labIncome">Monthly income change</label>
+            <div class="input-affix"><span>₹</span><input id="labIncome" type="number" step="1000" inputmode="numeric"></div>
+            <small>Negative for a pay cut.</small>
+          </div>
+          <div class="field">
+            <label for="labSpend">Monthly spend change</label>
+            <div class="input-affix"><span>₹</span><input id="labSpend" type="number" step="500" inputmode="numeric"></div>
+            <small>Negative to save more each month.</small>
+          </div>
+        </article>
+        <div class="c8 lab-results">
+          <div class="stat-row stat-row-3" id="labStats"></div>
+          <article class="card">
+            <div class="chead">
+              <div><h3>Base vs branch</h3><div class="sub" id="labSub"></div></div>
+              <div class="caps" id="labCaps"></div>
+            </div>
+            <div class="cbody" id="labChart"></div>
+            <div class="legend" style="margin-top:10px">
+              <span><i class="line" style="background:var(--ink)"></i>Base</span>
+              <span><i class="line" style="background:var(--ch2)"></i>Branch</span>
+              <span><i class="line" style="background:var(--ch3)"></i>Buffer</span>
+            </div>
+          </article>
+          <div class="lab-note" id="labNote"></div>
         </div>
-        <div class="ledger-count" id="ledgerCount"></div>
-        <div class="cbody" id="ledger"></div>
-      </article>
-    </div>
+      </div>
+    </section>
+
+    <!-- ================= BOOKS ================= -->
+    <section class="view" id="view-books" hidden>
+      <header class="view-head">
+        <div><div class="eyebrow">Books</div><h1>Every bank rupee, accounted for.</h1></div>
+        <div class="head-actions" id="booksHeadActions"></div>
+      </header>
+      <div id="booksBody"></div>
+    </section>
+
+    <!-- ================= WEALTH ================= -->
+    <section class="view" id="view-wealth" hidden>
+      <header class="view-head">
+        <div><div class="eyebrow">Wealth</div><h1>What you own, less what you owe.</h1></div>
+        <button class="btn-ghost" data-open-balances>EDIT BALANCES</button>
+      </header>
+      <div class="now-hero wealth-hero">
+        <div class="now-main">
+          <div class="now-label">Net worth</div>
+          <div class="now-num" id="wealthNum">—</div>
+          <div class="now-sub" id="wealthSub"></div>
+        </div>
+        <aside class="now-side" id="wealthSide"></aside>
+      </div>
+      <div class="use-wrap">
+        <div class="comp-bar" id="wealthBar"></div>
+        <div class="use-legend" id="wealthBarLegend"></div>
+      </div>
+      <div class="grid" style="margin-top:24px">
+        <article class="card c7">
+          <div class="chead">
+            <div><h3 id="wealthBridgeTitle">Investments bridge</h3><div class="sub" id="wealthBridgeSub"></div></div>
+            <div class="caps" id="wealthBridgeCaps"></div>
+          </div>
+          <div class="cbody" id="wealthBridge"></div>
+        </article>
+        <article class="card c5">
+          <div class="chead"><div><h3>Contributions</h3><div class="sub" id="wealthFlowSub"></div></div></div>
+          <div class="cbody" id="wealthFlows"></div>
+        </article>
+        <article class="card c7">
+          <div class="chead"><div><h3>What you are owed</h3><div class="sub">receivables recorded in Cashew</div></div><div class="caps" id="wealthOwedCaps"></div></div>
+          <div class="cbody" id="wealthOwed"></div>
+        </article>
+        <article class="card c5">
+          <div class="chead"><div><h3>Notes &amp; sources</h3><div class="sub">what is counted, and how</div></div></div>
+          <div class="cbody" id="wealthNotes"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= REVIEW ================= -->
+    <section class="view" id="view-review" hidden>
+      <header class="review-head">
+        <div>
+          <div class="eyebrow" id="reviewKicker"></div>
+          <h1 id="reviewMonth">—</h1>
+          <div class="review-pills" id="reviewPills"></div>
+        </div>
+        <div class="review-stats" id="reviewStats"></div>
+      </header>
+      <div class="flag-strip" id="reviewFlags"></div>
+
+      <div class="section-head"><h2>Flow</h2><span class="desc">Every rupee, routed</span></div>
+      <div class="grid">
+        <article class="card c7">
+          <div class="chead"><div><h3>Income, routed</h3><div class="sub" id="rSankeySub"></div></div><div class="caps" id="rSankeyCaps"></div></div>
+          <div class="cbody" id="rSankey"></div>
+        </article>
+        <article class="card c5">
+          <div class="chead"><div><h3>Income → unspent</h3><div class="sub">what each bucket took</div></div><div class="caps" id="rWfCaps"></div></div>
+          <div class="cbody" id="rWaterfall"></div>
+        </article>
+      </div>
+
+      <div class="section-head"><h2>Where it went</h2><span class="desc">Categories, decoded</span></div>
+      <div class="grid">
+        <article class="card c7">
+          <div class="chead"><div><h3>Category movement</h3><div class="sub" id="rCatSub"></div></div><div class="caps" id="rCatCaps"></div></div>
+          <div class="cbody" id="rCatBars"></div>
+        </article>
+        <article class="card c5">
+          <div class="chead"><div><h3>What you actually bought</h3><div class="sub">top line items · by title</div></div></div>
+          <div class="cbody" id="rTopItems"></div>
+        </article>
+        <article class="card c7">
+          <div class="chead"><div><h3>Category → line item</h3><div class="sub">area = amount spent</div></div><div class="caps" id="rTreeCaps"></div></div>
+          <div class="cbody" id="rTreemap"></div>
+        </article>
+        <article class="card c5">
+          <div class="chead">
+            <div><h3>Bills &amp; Fees, decoded</h3><div class="sub" id="rDecodeSub"></div></div>
+            <div class="seg sm" id="rDecodeSeg" role="group" aria-label="Overlay">
+              <button data-dec="1">DECODED</button><button data-dec="0">RAW</button>
+            </div>
+          </div>
+          <div class="cbody" id="rDecodeBars"></div>
+        </article>
+      </div>
+
+      <div class="section-head"><h2>Rhythm</h2><span class="desc">When you spend</span></div>
+      <div class="grid">
+        <article class="card c8">
+          <div class="chead">
+            <div><h3>Spend against your pace</h3><div class="sub" id="rPaceSub"></div></div>
+            <div class="caps" id="rPaceCtlWrap"></div>
+          </div>
+          <div class="cbody" id="rPaceChart"></div>
+          <div class="legend" style="margin-top:12px">
+            <span><i class="line" style="background:var(--ink)"></i>Actual</span>
+            <span><i class="line" style="background:var(--line-2)"></i>Previous month</span>
+            <span><i class="line" style="background:var(--ch3)"></i>Pace (dashed)</span>
+          </div>
+        </article>
+        <article class="card c4">
+          <div class="chead"><div><h3>Daily intensity</h3><div class="sub" id="rCalSub"></div></div></div>
+          <div class="cbody" id="rCalendar"></div>
+        </article>
+        <article class="card c4">
+          <div class="chead"><div><h3>By weekday</h3><div class="sub">average spend per day · all months</div></div></div>
+          <div class="cbody" id="rWeekday"></div>
+        </article>
+        <article class="card c4">
+          <div class="chead"><div><h3>By day of month</h3><div class="sub">average spend · salary lands on the 1st</div></div></div>
+          <div class="cbody" id="rDomBars"></div>
+        </article>
+        <article class="card c4">
+          <div class="chead"><div><h3>By hour</h3><div class="sub">all-time spend · from transaction time</div></div></div>
+          <div class="cbody" id="rHourBars"></div>
+        </article>
+      </div>
+
+      <div class="section-head"><h2>Trend</h2><span class="desc">The long view</span></div>
+      <div class="grid">
+        <article class="card c8">
+          <div class="chead"><div><h3>Month by month, stacked</h3><div class="sub" id="rStackSub"></div></div><div class="legend" id="rStackLegend"></div></div>
+          <div class="cbody" id="rStacked"></div>
+        </article>
+        <article class="card c4">
+          <div class="chead"><div><h3>Savings rate</h3><div class="sub">kept ÷ income · dashed = 3-month average</div></div><div class="caps" id="rRateCaps"></div></div>
+          <div class="cbody" id="rRateChart"></div>
+        </article>
+        <article class="card c7">
+          <div class="chead"><div><h3>Kept, invested, owed</h3><div class="sub">cumulative since first verified month</div></div><div class="legend" id="rKeptLegend"></div></div>
+          <div class="cbody" id="rKeptChart"></div>
+        </article>
+        <article class="card c5">
+          <div class="chead"><div><h3>Category drift</h3><div class="sub">monthly spend · top categories, all time</div></div></div>
+          <div class="cbody"><div class="multi" id="rMultiples"></div></div>
+        </article>
+      </div>
+
+      <div class="section-head"><h2>Ledger</h2><span class="desc">Notes, outliers, exceptions</span></div>
+      <div class="grid">
+        <article class="card c4">
+          <div class="chead"><div><h3>Owed to you</h3><div class="sub">loans &amp; refundables · no repayment recorded</div></div><div class="caps" id="rOwedCaps"></div></div>
+          <div class="cbody" id="rOwedList"></div>
+        </article>
+        <article class="card c4">
+          <div class="chead"><div><h3>Out of character</h3><div class="sub" id="rAnomSub">z-score vs category history</div></div></div>
+          <div class="cbody" id="rAnomalies"></div>
+        </article>
+        <article class="card c4">
+          <div class="chead"><div><h3>On autopilot</h3><div class="sub">recurring, detected by title</div></div></div>
+          <div class="cbody" id="rRecurringList"></div>
+        </article>
+        <article class="card c12">
+          <div class="chead"><div><h3>The ledger</h3><div class="sub" id="rLedgerSub"></div></div></div>
+          <div class="ledger-bar">
+            <input class="search" id="rLedgerSearch" type="search" placeholder="Search titles, notes, categories…  ( / )" autocomplete="off">
+            <div class="chips" id="rLedgerChips">
+              <button class="chip on" data-kind="all">All</button>
+              <button class="chip" data-kind="spend">Spend</button>
+              <button class="chip" data-kind="income">Income</button>
+              <button class="chip" data-kind="parked">Saved</button>
+              <button class="chip" data-kind="invested">Invested</button>
+              <button class="chip" data-kind="owed">Owed</button>
+            </div>
+          </div>
+          <div class="ledger-count" id="rLedgerCount"></div>
+          <div class="cbody" id="rLedger"></div>
+        </article>
+      </div>
+    </section>
 
     <div class="foot">
-      <span>Tesoro · local only · <span id="footMeta"></span></span>
+      <span>Tesoro v2 · local only · <span id="footMeta"></span></span>
       <span><button id="footData">Data &amp; import</button></span>
     </div>
   </div>
@@ -240,12 +413,41 @@
   </div>
   <div class="dbody" id="drawerBody"></div>
 </aside>
+
+<dialog class="bal-dialog" id="balDialog" aria-labelledby="balTitle">
+  <form id="balForm" method="dialog" autocomplete="off">
+    <div class="dialog-head">
+      <div><div class="eyebrow">Manual marks</div><h3 id="balTitle">Set the numbers only you know.</h3></div>
+      <button type="button" class="dclose" id="balClose" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body">
+      <p class="dnote">Cashew gives the flow. These balances give the position — they power safe-to-spend, the projection and net worth. Stored in this browser only.</p>
+      <div class="form-grid">
+        <label class="field"><span>Cash in bank (₹)</span><input class="input" id="balCash" type="number" step="0.01" inputmode="decimal" placeholder="e.g. 25000"></label>
+        <label class="field"><span>Balance as of</span><input class="input" id="balAsOf" type="date"></label>
+        <label class="field"><span>Cash buffer (₹)</span><input class="input" id="balBuffer" type="number" min="0" step="500" inputmode="numeric" placeholder="0"><small>Kept untouched in safe-to-spend.</small></label>
+        <label class="field"><span>Credit card due (₹)</span><input class="input" id="balDue" type="number" min="0" step="100" inputmode="numeric" placeholder="0"></label>
+        <label class="field"><span id="balInvestValueLabel">Investments — current value (₹)</span><input class="input" id="balInvestValue" type="number" min="0" step="100" inputmode="numeric" placeholder="manual mark"></label>
+        <label class="field"><span id="balInvestedLabel">Investments — amount invested (₹)</span><input class="input" id="balInvested" type="number" min="0" step="100" inputmode="numeric" placeholder="net contributions"></label>
+        <label class="field"><span>Owed to you — receivable (₹)</span><input class="input" id="balReceivable" type="number" min="0" step="100" inputmode="numeric" placeholder="0"><small>Leave blank to use Cashew’s Loan / Refundable rows.</small></label>
+        <label class="field"><span>Verified books start</span><input class="input" id="balVerifiedStart" type="date"><small>Rows before this date are kept out of verified totals.</small></label>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn-ghost" id="balCancel">CANCEL</button>
+      <button type="submit" class="btn-lime">SAVE BALANCES</button>
+    </div>
+  </form>
+</dialog>
+
 <div class="toast" id="toast"></div>
 
 <input type="file" id="filePick" accept=".csv,text/csv" hidden>
 <input type="file" id="filePickJson" accept=".json,application/json" hidden>
-<script src="assets/core.js?v=4"></script>
-<script src="assets/charts.js?v=4"></script>
-<script src="assets/app.js?v=4"></script>
+<input type="file" id="filePickLedger" accept=".csv,text/csv" hidden>
+
+<script src="assets/core.js?v=5"></script>
+<script src="assets/charts.js?v=5"></script>
+<script src="assets/app.js?v=5"></script>
 </body>
 </html>
